@@ -32,6 +32,8 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+/* elements moved on scroll get their own GPU layer, so scrolling never repaints them */
+.hero-content, .globe-wrap, .orb-1, .marquee-group, .footer-big { will-change: transform; }
 body {
   margin: 0; background: var(--bg); color: var(--text);
   font-family: var(--font-body); font-size: 17px; line-height: 1.6;

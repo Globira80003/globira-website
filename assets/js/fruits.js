@@ -16,7 +16,7 @@
   try { renderer = new T.WebGLRenderer({ canvas: canvas, antialias: (window.devicePixelRatio || 1) < 2, alpha: true }); }
   catch (e) { host.classList.add('no-webgl'); return; }
   var lowPower = (navigator.hardwareConcurrency || 8) <= 4 || window.innerWidth < 760;
-  var DPR = Math.min(window.devicePixelRatio || 1, lowPower ? 1.25 : 1.5);
+  var DPR = Math.min(window.devicePixelRatio || 1, lowPower ? 1 : 1.25);
   renderer.setPixelRatio(DPR);
   renderer.outputEncoding = T.sRGBEncoding;
   renderer.toneMapping = T.ACESFilmicToneMapping;
@@ -350,17 +350,23 @@
     }, { threshold: 0.05 }).observe(host);
   } else { active = true; introTarget = 1; }
 
-  var clock = new T.Clock(), t = 0, lastDraw = 0, perf = { n: 0, sum: 0, last: 0, done: false };
+  var clock = new T.Clock(), t = 0, lastDraw = 0, lastScroll = 0, perf = { n: 0, sum: 0, last: 0, level: 0 };
+  window.addEventListener('scroll', function () { lastScroll = performance.now(); }, { passive: true });
   function start() { if (!running) { running = true; clock.getDelta(); requestAnimationFrame(frame); } }
   function frame(now) {
     if (!active) { running = false; return; }
     now = now || performance.now();
-    if (now - lastDraw < 12) { requestAnimationFrame(frame); return; }   /* max ~60 fps */
+    var gap = (now - lastScroll < 160 || perf.level >= 3) ? 30 : 12;                         /* ~30 fps while scrolling, 60 fps otherwise */
+    if (now - lastDraw < gap) { requestAnimationFrame(frame); return; }   /* max ~60 fps */
     lastDraw = now;
-    if (!perf.done) {                                                    /* drop to 1x resolution if it can't keep up */
-      if (perf.last) { var dd = now - perf.last; if (dd < 100) { perf.sum += dd; perf.n++; } }
+    if (now - lastScroll < 160) perf.last = 0;                          /* adaptive quality, measured only when not scrolling */
+    else {
+      if (perf.last && t > 1.5) { var dd = now - perf.last; if (dd < 120) { perf.sum += dd; perf.n++; } }
       perf.last = now;
-      if (perf.n >= 120) { perf.done = true; if (perf.sum / perf.n > 24 && DPR > 1) { DPR = 1; renderer.setPixelRatio(1); layout(); } }
+      if (perf.n >= 90) {
+        var avg = perf.sum / perf.n; perf.n = 0; perf.sum = 0;
+        if (avg > 21 && perf.level < 3) { perf.level++; if (perf.level < 3) { DPR = perf.level === 1 ? Math.min(DPR, 1.1) : 1; renderer.setPixelRatio(DPR); layout(); } }
+      }
     }
     var dt = Math.min(clock.getDelta(), 0.05); t += dt;
     intro += (introTarget - intro) * (1 - Math.exp(-dt * 2.2));

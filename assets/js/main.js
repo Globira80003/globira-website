@@ -89,7 +89,7 @@
           var img = new Image();
           img.loading = 'lazy'; img.decoding = 'async'; img.alt = it.caption || '';
           if (it.w && it.h) { img.width = it.w; img.height = it.h; }
-          img.onload = function () { b.classList.add('loaded'); refreshSoon(); };
+          img.onload = function () { b.classList.add('loaded'); };   /* size is reserved (w/h), so no re-measure needed */
           img.src = thumbOf(it);
           b.appendChild(img);
           var cap = document.createElement('span'); cap.className = 'gcap'; cap.textContent = it.caption || ''; b.appendChild(cap);
@@ -471,8 +471,8 @@
   }
 
   /* fruit hero: cinematic clip-path open */
-  gsap.fromTo('.fruit-hero', { clipPath: 'inset(7% 5% 7% 5% round 48px)' }, {
-    clipPath: 'inset(0% 0% 0% 0% round 0px)', ease: 'none',
+  gsap.fromTo('.fruit-copy', { scale: 0.92, opacity: 0.4 }, {
+    scale: 1, opacity: 1, ease: 'none',
     scrollTrigger: { trigger: '.fruit-hero', start: 'top bottom', end: 'top 15%', scrub: true }
   });
 

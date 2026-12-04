@@ -285,27 +285,31 @@
   window.GlobiraGlobe = api;
 
   if ('IntersectionObserver' in window) {
-    new IntersectionObserver(function (en) { state.active = en[0].isIntersecting; if (state.active) loop(); }, { threshold: 0 }).observe(wrap);
+    new IntersectionObserver(function (en) { state.active = en[0].intersectionRatio > 0.12; if (state.active) loop(); }, { threshold: [0, 0.12, 0.3] }).observe(wrap);
   }
 
   /* ---------- render loop ---------- */
   var clock = new T.Clock(), t = 0, running = false;
   var tmp = new T.Vector3(), camDir = new T.Vector3(), nrm = new T.Vector3(), toCam = new T.Vector3();
-  var lastDraw = 0, perf = { n: 0, sum: 0, last: 0, done: false };
-  function govern(now) {          /* if the device can't keep up, drop to 1x resolution once */
-    if (perf.done) return;
-    if (perf.last) { var d = now - perf.last; if (d < 100) { perf.sum += d; perf.n++; } }
+  var lastDraw = 0, lastScroll = 0, perf = { n: 0, sum: 0, last: 0, level: 0 };
+  function govern(now) {          /* adaptive quality: if frames are slow, step down (1.25x -> 1x -> 30 fps) */
+    if (perf.last && t > 2.5) { var d = now - perf.last; if (d < 120) { perf.sum += d; perf.n++; } }
     perf.last = now;
-    if (perf.n >= 120) {
-      perf.done = true;
-      if (perf.sum / perf.n > 24 && DPR > 1) {
-        DPR = 1; renderer.setPixelRatio(1);
-        dotMat.uniforms.uSize.value = isSmall ? 2.7 : 3.0;
-        stars.material.uniforms.uPx.value = 1;
-        layout();
+    if (perf.n >= 90) {
+      var avg = perf.sum / perf.n; perf.n = 0; perf.sum = 0;
+      if (avg > 21 && perf.level < 3) {
+        perf.level++;
+        if (perf.level < 3) {
+          DPR = perf.level === 1 ? Math.min(DPR, 1.25) : 1;
+          renderer.setPixelRatio(DPR);
+          dotMat.uniforms.uSize.value = (isSmall ? 2.7 : 3.0) * DPR;
+          stars.material.uniforms.uPx.value = DPR;
+          layout();
+        }
       }
     }
   }
+  window.addEventListener('scroll', function () { lastScroll = performance.now(); }, { passive: true });
   function loop() {
     if (running) return;
     running = true;
@@ -314,8 +318,9 @@
   function frame(now) {
     if (!state.active) { running = false; return; }
     now = now || performance.now();
-    if (now - lastDraw < 12) { requestAnimationFrame(frame); return; }   /* max ~60 fps, also on 120 Hz screens */
-    lastDraw = now; govern(now);
+    var gap = (now - lastScroll < 160 || perf.level >= 3) ? 30 : 12;                         /* ~30 fps while scrolling, 60 fps otherwise */
+    if (now - lastDraw < gap) { requestAnimationFrame(frame); return; }   /* max ~60 fps, also on 120 Hz screens */
+    lastDraw = now; if (now - lastScroll >= 160) govern(now); else perf.last = 0;
     var dt = Math.min(clock.getDelta(), 0.05);
     t += dt;
 
