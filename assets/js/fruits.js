@@ -6,15 +6,17 @@
   'use strict';
   var canvas = document.getElementById('fruits');
   if (!canvas || !window.THREE) return;
+  function boot() {
   var T = THREE;
   var host = canvas.parentElement;
   var tip = host.querySelector('.fruit-tip');
   var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   var renderer;
-  try { renderer = new T.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true }); }
+  try { renderer = new T.WebGLRenderer({ canvas: canvas, antialias: (window.devicePixelRatio || 1) < 2, alpha: true }); }
   catch (e) { host.classList.add('no-webgl'); return; }
-  var DPR = Math.min(window.devicePixelRatio || 1, 2);
+  var lowPower = (navigator.hardwareConcurrency || 8) <= 4 || window.innerWidth < 760;
+  var DPR = Math.min(window.devicePixelRatio || 1, lowPower ? 1.25 : 1.5);
   renderer.setPixelRatio(DPR);
   renderer.outputEncoding = T.sRGBEncoding;
   renderer.toneMapping = T.ACESFilmicToneMapping;
@@ -150,7 +152,7 @@
 
   function orange(color) {
     var g = new T.Group();
-    var body = new T.Mesh(new T.SphereGeometry(1, 64, 48), new T.MeshStandardMaterial({ color: C(color || 0xff8a1c), roughness: 0.5, bumpMap: dimpleBump, bumpScale: 0.025 }));
+    var body = new T.Mesh(new T.SphereGeometry(1, 40, 30), new T.MeshStandardMaterial({ color: C(color || 0xff8a1c), roughness: 0.5, bumpMap: dimpleBump, bumpScale: 0.025 }));
     g.add(body);
     var cap = new T.Mesh(new T.CylinderGeometry(0.07, 0.09, 0.08, 10), new T.MeshStandardMaterial({ color: C(0x4d6b1f), roughness: 0.7 }));
     cap.position.y = 0.99; g.add(cap);
@@ -171,7 +173,7 @@
     var spline = new T.SplineCurve(prof.map(function (p) { return new T.Vector2(p[0], p[1]); }));
     var pts = spline.getPoints(64);
     pts[0].x = 0; pts[pts.length - 1].x = 0;
-    var body = new T.Mesh(new T.LatheGeometry(pts, 72), new T.MeshStandardMaterial({ map: tex, roughness: 0.32, metalness: 0.02 }));
+    var body = new T.Mesh(new T.LatheGeometry(pts, 44), new T.MeshStandardMaterial({ map: tex, roughness: 0.32, metalness: 0.02 }));
     g.add(body);
     var stem = new T.Mesh(new T.CylinderGeometry(0.025, 0.04, 0.42, 8), stemMat);
     stem.position.set(0.03, 0.78, 0); stem.rotation.z = -0.18; g.add(stem);
@@ -180,7 +182,7 @@
   }
   function kiwi() {
     var g = new T.Group();
-    var body = new T.Mesh(new T.SphereGeometry(1, 56, 40), new T.MeshStandardMaterial({ color: C(0x7a5430), roughness: 1, bumpMap: fuzzBump, bumpScale: 0.04 }));
+    var body = new T.Mesh(new T.SphereGeometry(1, 40, 28), new T.MeshStandardMaterial({ color: C(0x7a5430), roughness: 1, bumpMap: fuzzBump, bumpScale: 0.04 }));
     body.scale.set(1, 0.82, 0.82);
     g.add(body);
     return g;
@@ -188,8 +190,8 @@
   function half(skinMat, faceTex, sx) {
     var g = new T.Group();
     var inner = new T.Group();
-    var shell = new T.Mesh(new T.SphereGeometry(1, 56, 28, 0, Math.PI * 2, 0, Math.PI / 2), skinMat);
-    var face = new T.Mesh(new T.CircleGeometry(0.995, 64), new T.MeshStandardMaterial({ map: faceTex, roughness: 0.42 }));
+    var shell = new T.Mesh(new T.SphereGeometry(1, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2), skinMat);
+    var face = new T.Mesh(new T.CircleGeometry(0.995, 44), new T.MeshStandardMaterial({ map: faceTex, roughness: 0.42 }));
     face.rotation.x = Math.PI / 2;
     face.position.y = 0.001;
     inner.add(shell); inner.add(face);
@@ -201,10 +203,10 @@
   function dragon() {
     var g = new T.Group();
     var skin = new T.MeshStandardMaterial({ color: C(0xe0186f), roughness: 0.4 });
-    var body = new T.Mesh(new T.SphereGeometry(1, 56, 40), skin);
+    var body = new T.Mesh(new T.SphereGeometry(1, 40, 28), skin);
     body.scale.set(0.92, 1.15, 0.92);
     g.add(body);
-    var coneGeo = new T.ConeGeometry(0.26, 0.6, 12, 4);
+    var coneGeo = new T.ConeGeometry(0.26, 0.6, 8, 3);
     var cols = [], pa = coneGeo.attributes.position;
     var cPink = C(0xe0186f), cGreen = C(0x8cc63f), tmpc = new T.Color();
     for (var i = 0; i < pa.count; i++) {
@@ -266,16 +268,16 @@
 
   /* ---------- pulses (instanced) ---------- */
   var pulseDefs = [
-    { color: 0xd2a868, s: [0.11, 0.105, 0.115], n: 30, rough: 0.7 },   // chickpea
-    { color: 0xa87f45, s: [0.085, 0.08, 0.085], n: 26, rough: 0.6 },   // pigeon pea
-    { color: 0x5f9a2e, s: [0.075, 0.055, 0.055], n: 34, rough: 0.45 }, // moong
-    { color: 0x1d1b19, s: [0.068, 0.05, 0.05], n: 30, rough: 0.4 },    // urad
-    { color: 0x6e1622, s: [0.14, 0.07, 0.075], n: 18, rough: 0.35 }    // kidney bean
+    { color: 0xd2a868, s: [0.11, 0.105, 0.115], n: 22, rough: 0.7 },   // chickpea
+    { color: 0xa87f45, s: [0.085, 0.08, 0.085], n: 18, rough: 0.6 },   // pigeon pea
+    { color: 0x5f9a2e, s: [0.075, 0.055, 0.055], n: 24, rough: 0.45 }, // moong
+    { color: 0x1d1b19, s: [0.068, 0.05, 0.05], n: 22, rough: 0.4 },    // urad
+    { color: 0x6e1622, s: [0.14, 0.07, 0.075], n: 14, rough: 0.35 }    // kidney bean
   ];
   var pulseSets = [];
   var dummy = new T.Object3D();
   pulseDefs.forEach(function (p) {
-    var mesh = new T.InstancedMesh(new T.SphereGeometry(1, 12, 10), new T.MeshStandardMaterial({ color: C(p.color), roughness: p.rough }), p.n);
+    var mesh = new T.InstancedMesh(new T.SphereGeometry(1, 10, 8), new T.MeshStandardMaterial({ color: C(p.color), roughness: p.rough }), p.n);
     pulseSets.push({ mesh: mesh, data: [], s: p.s, n: p.n });
     world.add(mesh);
   });
@@ -326,14 +328,18 @@
   layout();
 
   /* ---------- hover ---------- */
-  var ray = new T.Raycaster(), ptr = new T.Vector2(-9, -9), mouse = { x: 0, y: 0, tx: 0, ty: 0 }, hovered = null, px = 0, py = 0;
+  var ray = new T.Raycaster(), ptr = new T.Vector2(-9, -9), mouse = { x: 0, y: 0, tx: 0, ty: 0 }, hovered = null, px = 0, py = 0, ptrDirty = false;
   host.addEventListener('pointermove', function (e) {
     var r = host.getBoundingClientRect();
     px = e.clientX - r.left; py = e.clientY - r.top;
     ptr.x = (px / r.width) * 2 - 1; ptr.y = -(py / r.height) * 2 + 1;
-    mouse.tx = ptr.x; mouse.ty = ptr.y;
+    mouse.tx = ptr.x; mouse.ty = ptr.y; ptrDirty = true;
   });
-  host.addEventListener('pointerleave', function () { ptr.set(-9, -9); mouse.tx = 0; mouse.ty = 0; });
+  host.addEventListener('pointerleave', function () { ptr.set(-9, -9); mouse.tx = 0; mouse.ty = 0; ptrDirty = true; });
+  /* scroll position read on scroll, not every frame */
+  var hostTop = 0, hostH = 1;
+  var measure = function () { var r = host.getBoundingClientRect(); hostTop = r.top; hostH = r.height; };
+  window.addEventListener('scroll', measure, { passive: true }); window.addEventListener('resize', measure); measure();
 
   /* ---------- visibility & loop ---------- */
   var active = false, intro = reduced ? 1 : 0, introTarget = reduced ? 1 : 0, running = false;
@@ -344,15 +350,23 @@
     }, { threshold: 0.05 }).observe(host);
   } else { active = true; introTarget = 1; }
 
-  var clock = new T.Clock(), t = 0;
+  var clock = new T.Clock(), t = 0, lastDraw = 0, perf = { n: 0, sum: 0, last: 0, done: false };
   function start() { if (!running) { running = true; clock.getDelta(); requestAnimationFrame(frame); } }
-  function frame() {
+  function frame(now) {
     if (!active) { running = false; return; }
+    now = now || performance.now();
+    if (now - lastDraw < 12) { requestAnimationFrame(frame); return; }   /* max ~60 fps */
+    lastDraw = now;
+    if (!perf.done) {                                                    /* drop to 1x resolution if it can't keep up */
+      if (perf.last) { var dd = now - perf.last; if (dd < 100) { perf.sum += dd; perf.n++; } }
+      perf.last = now;
+      if (perf.n >= 120) { perf.done = true; if (perf.sum / perf.n > 24 && DPR > 1) { DPR = 1; renderer.setPixelRatio(1); layout(); } }
+    }
     var dt = Math.min(clock.getDelta(), 0.05); t += dt;
     intro += (introTarget - intro) * (1 - Math.exp(-dt * 2.2));
 
-    var r = host.getBoundingClientRect(), vh = window.innerHeight;
-    var prog = Math.max(0, Math.min(1, (vh - r.top) / (vh + r.height))); // 0..1 through viewport
+    var vh = window.innerHeight;
+    var prog = Math.max(0, Math.min(1, (vh - hostTop) / (vh + hostH))); // 0..1 through viewport
     mouse.x += (mouse.tx - mouse.x) * 0.05; mouse.y += (mouse.ty - mouse.y) * 0.05;
 
     world.rotation.y = mouse.x * 0.12;
@@ -361,10 +375,14 @@
     camera.lookAt(0, 0, 0);
 
     // hover detection
-    ray.setFromCamera(ptr, camera);
-    var hit = ray.intersectObjects(fruits, true)[0];
-    var nh = null;
-    if (hit) { var o = hit.object; while (o && fruits.indexOf(o) < 0) o = o.parent; nh = o; }
+    var nh = hovered;
+    if (ptrDirty || hovered) {
+      ptrDirty = false;
+      ray.setFromCamera(ptr, camera);
+      var hit = ptr.x < -2 ? null : ray.intersectObjects(fruits, true)[0];
+      nh = null;
+      if (hit) { var o = hit.object; while (o && fruits.indexOf(o) < 0) o = o.parent; nh = o; }
+    }
     if (nh !== hovered) {
       hovered = nh;
       host.classList.toggle('fruit-hover', !!hovered);
@@ -413,4 +431,9 @@
     requestAnimationFrame(frame);
   }
   if (active) start();
+  }
+  if ('IntersectionObserver' in window) {
+    var bootIO = new IntersectionObserver(function (en) { if (en[0].isIntersecting) { bootIO.disconnect(); boot(); } }, { rootMargin: '900px 0px' });
+    bootIO.observe(canvas.parentElement);
+  } else boot();
 })();

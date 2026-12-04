@@ -213,7 +213,7 @@
   var counter = q('#preCount'), bar = q('.pre-bar i');
   var loaded = document.readyState === 'complete';
   window.addEventListener('load', function () { loaded = true; });
-  setTimeout(function () { loaded = true; }, 4500);
+  setTimeout(function () { loaded = true; }, 2500);
   document.body.classList.add('is-loading');
   var p = 0, t0 = performance.now();
 
@@ -224,7 +224,7 @@
     else p = Math.min(88, el / 16);
     if (counter) counter.textContent = Math.round(p);
     if (bar) bar.style.width = p + '%';
-    if (p < 100 || el < 1300) requestAnimationFrame(tick); else finishLoad();
+    if (p < 100 || el < 900) requestAnimationFrame(tick); else finishLoad();
   }
   requestAnimationFrame(tick);
 
@@ -251,18 +251,19 @@
   /* ---------- cursor ---------- */
   if (finePointer && !reduced) {
     var ring = q('.cursor'), dot = q('.cursor-dot'), lbl = q('.cursor-label');
-    var mx = innerWidth / 2, my = innerHeight / 2, cx = mx, cy = my, shown = false;
+    var mx = innerWidth / 2, my = innerHeight / 2, cx = mx, cy = my, shown = false, ringRunning = false;
+    var ringLoop = function () {
+      cx += (mx - cx) * 0.18; cy += (my - cy) * 0.18;
+      ring.style.transform = 'translate3d(' + cx + 'px,' + cy + 'px,0)';
+      if (Math.abs(mx - cx) + Math.abs(my - cy) > 0.3) requestAnimationFrame(ringLoop); else ringRunning = false;   /* sleep when the mouse is still */
+    };
     window.addEventListener('pointermove', function (e) {
       mx = e.clientX; my = e.clientY;
       if (!shown) { shown = true; cx = mx; cy = my; document.body.classList.add('has-cursor'); }
       dot.style.transform = 'translate3d(' + mx + 'px,' + my + 'px,0)';
-    });
+      if (!ringRunning) { ringRunning = true; requestAnimationFrame(ringLoop); }
+    }, { passive: true });
     document.addEventListener('pointerleave', function () { document.body.classList.remove('has-cursor'); shown = false; });
-    (function loop() {
-      cx += (mx - cx) * 0.18; cy += (my - cy) * 0.18;
-      ring.style.transform = 'translate3d(' + cx + 'px,' + cy + 'px,0)';
-      requestAnimationFrame(loop);
-    })();
     document.addEventListener('pointerover', function (e) {
       var t = e.target;
       var globe = t.closest && t.closest('.globe-wrap');

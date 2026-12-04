@@ -12,11 +12,13 @@
 
   var renderer;
   try {
-    renderer = new T.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+    renderer = new T.WebGLRenderer({ canvas: canvas, antialias: (window.devicePixelRatio || 1) < 2, alpha: true });
   } catch (e) { wrap.classList.add('no-webgl'); return; }
 
   var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var DPR = Math.min(window.devicePixelRatio || 1, 2);
+  /* quality: cap resolution (Retina at full res is 4x the pixels) and lower it further on weak devices */
+  var lowPower = (navigator.hardwareConcurrency || 8) <= 4 || window.innerWidth < 760;
+  var DPR = Math.min(window.devicePixelRatio || 1, lowPower ? 1.25 : 1.5);
   renderer.setPixelRatio(DPR);
   renderer.setClearColor(0x000000, 0);
 
@@ -49,7 +51,7 @@
 
   /* ---------- core sphere (fresnel) ---------- */
   var core = new T.Mesh(
-    new T.SphereGeometry(R * 0.992, 72, 72),
+    new T.SphereGeometry(R * 0.992, 48, 48),
     new T.ShaderMaterial({
       uniforms: { cEdge: { value: new T.Color('#0f4a35') }, cMid: { value: new T.Color('#031009') } },
       vertexShader: 'varying vec3 vN; void main(){ vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
@@ -60,7 +62,7 @@
 
   /* ---------- atmosphere ---------- */
   var atmo = new T.Mesh(
-    new T.SphereGeometry(R * 1.2, 72, 72),
+    new T.SphereGeometry(R * 1.2, 48, 48),
     new T.ShaderMaterial({
       side: T.BackSide, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
       uniforms: { color: { value: new T.Color('#36d68e') } },
@@ -72,7 +74,7 @@
 
   /* ---------- land dots ---------- */
   var isSmall = window.innerWidth < 760;
-  var N = isSmall ? 16000 : 30000;
+  var N = isSmall ? 11000 : 20000;
   var pos = [], rnd = [];
   var golden = Math.PI * (3 - Math.sqrt(5));
   for (var i = 0; i < N; i++) {
@@ -88,7 +90,7 @@
   var dotMat = new T.ShaderMaterial({
     transparent: true, depthWrite: false,
     uniforms: {
-      uTime: { value: 0 }, uSize: { value: (isSmall ? 2.4 : 2.7) * DPR },
+      uTime: { value: 0 }, uSize: { value: (isSmall ? 2.7 : 3.0) * DPR },
       uA: { value: new T.Color('#5be49b') }, uB: { value: new T.Color('#e9fff3') }
     },
     vertexShader: [
@@ -173,7 +175,7 @@
       uniforms: { uTime: { value: 0 }, uColor: { value: new T.Color(color) }, uOff: { value: offset }, uSpeed: { value: 0.16 + Math.random() * 0.06 }, uShow: { value: reduced ? 1 : 0 } },
       vertexShader: arcVS, fragmentShader: arcFS
     });
-    var mesh = new T.Mesh(new T.TubeGeometry(curve, 96, isSmall ? 0.55 : 0.45, 8, false), mat);
+    var mesh = new T.Mesh(new T.TubeGeometry(curve, 64, isSmall ? 0.55 : 0.45, 6, false), mat);
     spin.add(mesh);
     arcs.push(mesh);
   }
@@ -206,7 +208,7 @@
 
   /* ---------- stars ---------- */
   var sp = [], sr = [];
-  for (var s = 0; s < (isSmall ? 700 : 1400); s++) {
+  for (var s = 0; s < (isSmall ? 350 : 700); s++) {
     var v = new T.Vector3(Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1).normalize().multiplyScalar(700 + Math.random() * 1400);
     sp.push(v.x, v.y, v.z); sr.push(Math.random());
   }
@@ -288,14 +290,32 @@
 
   /* ---------- render loop ---------- */
   var clock = new T.Clock(), t = 0, running = false;
-  var tmp = new T.Vector3(), camDir = new T.Vector3();
+  var tmp = new T.Vector3(), camDir = new T.Vector3(), nrm = new T.Vector3(), toCam = new T.Vector3();
+  var lastDraw = 0, perf = { n: 0, sum: 0, last: 0, done: false };
+  function govern(now) {          /* if the device can't keep up, drop to 1x resolution once */
+    if (perf.done) return;
+    if (perf.last) { var d = now - perf.last; if (d < 100) { perf.sum += d; perf.n++; } }
+    perf.last = now;
+    if (perf.n >= 120) {
+      perf.done = true;
+      if (perf.sum / perf.n > 24 && DPR > 1) {
+        DPR = 1; renderer.setPixelRatio(1);
+        dotMat.uniforms.uSize.value = isSmall ? 2.7 : 3.0;
+        stars.material.uniforms.uPx.value = 1;
+        layout();
+      }
+    }
+  }
   function loop() {
     if (running) return;
     running = true;
     requestAnimationFrame(frame);
   }
-  function frame() {
+  function frame(now) {
     if (!state.active) { running = false; return; }
+    now = now || performance.now();
+    if (now - lastDraw < 12) { requestAnimationFrame(frame); return; }   /* max ~60 fps, also on 120 Hz screens */
+    lastDraw = now; govern(now);
     var dt = Math.min(clock.getDelta(), 0.05);
     t += dt;
 
@@ -336,8 +356,8 @@
         var lb = labels[l];
         tmp.copy(lb.local);
         spin.localToWorld(tmp);
-        var n = tmp.clone().sub(root.position).normalize();
-        var facing = n.dot(camDir.clone().sub(tmp).normalize());
+        nrm.copy(tmp).sub(root.position).normalize();
+        var facing = nrm.dot(toCam.copy(camDir).sub(tmp).normalize());
         var vis = facing > 0.25 && state.intro > 0.7;
         tmp.project(camera);
         var sx = (tmp.x * 0.5 + 0.5) * W, sy = (-tmp.y * 0.5 + 0.5) * H;
